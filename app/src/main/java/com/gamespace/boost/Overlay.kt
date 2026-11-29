@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.BatteryManager
 import android.os.Handler
@@ -22,14 +23,17 @@ import android.widget.Toast
 import java.io.File
 import kotlin.math.abs
 
-/** Bubble "GS" melayang di atas game. Tap = buka panel info + tombol cepat. */
+/** Bubble "GS" melayang di atas game. Tap = buka panel modern (info + tombol cepat). */
 class Overlay(private val ctx: Context) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val h = Handler(Looper.getMainLooper())
     private var container: LinearLayout? = null
     private var panel: LinearLayout? = null
-    private var info: TextView? = null
     private var boostBtn: Button? = null
+    private var tvTemp: TextView? = null
+    private var tvBat: TextView? = null
+    private var tvRam: TextView? = null
+    private var tvCpu: TextView? = null
 
     private val lp = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -43,7 +47,7 @@ class Overlay(private val ctx: Context) {
         y = 200
     }
 
-    private fun dp(v: Int) = (v * ctx.resources.displayMetrics.density).toInt()
+    private fun dp(v: Int) = Ui.dp(ctx, v)
     private fun prefs() = ctx.getSharedPreferences("gs", 0)
 
     fun show() {
@@ -61,56 +65,111 @@ class Overlay(private val ctx: Context) {
         }
     }
 
+    /** Kotak statistik kecil: nilai besar + label kecil. */
+    private fun tile(label: String): Pair<LinearLayout, TextView> {
+        val v = Ui.label(ctx, "-", 14f, Ui.TEXT, true).apply { gravity = Gravity.CENTER }
+        val t = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+            background = Ui.round(ctx, Ui.TILE, 10)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { setMargins(dp(2), 0, dp(2), 0) }
+        }
+        t.addView(v)
+        t.addView(Ui.label(ctx, label, 9f, Ui.MUTED).apply { gravity = Gravity.CENTER })
+        return t to v
+    }
+
+    private fun rowOf(a: View, b: View) = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) }
+        addView(a, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            .apply { marginEnd = dp(3) })
+        addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            .apply { marginStart = dp(3) })
+    }
+
     private fun build() {
         val c = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
 
         val bubble = TextView(ctx).apply {
             text = "GS"
-            setTextColor(Color.WHITE)
+            setTextColor(Ui.BG)
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             textSize = 13f
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xCC1E88E5.toInt())
-            }
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.ACCENT2, Ui.ACCENT)
+            ).apply { shape = GradientDrawable.OVAL }
+            alpha = 0.92f
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         }
 
         val p = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setPadding(dp(12), dp(10), dp(12), dp(12))
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(dp(240), LinearLayout.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(dp(260), LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(6) }
             background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(0xEE202020.toInt())
+                setColor(0xF2141820.toInt())
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), 0x5522D3EE)
             }
         }
-        val infoView = TextView(ctx).apply { setTextColor(Color.WHITE); textSize = 11f }
-        p.addView(infoView)
-        val bb = smallBtn("") {
+
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(Ui.label(ctx, "Game Space", 14f, Ui.TEXT, true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(Ui.label(ctx, "● LIVE", 10f, Ui.OK, true))
+        p.addView(header)
+
+        val tiles = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        val (t1, v1) = tile("SUHU")
+        val (t2, v2) = tile("BATERAI")
+        val (t3, v3) = tile("RAM KOSONG")
+        tiles.addView(t1); tiles.addView(t2); tiles.addView(t3)
+        p.addView(tiles)
+        tvTemp = v1; tvBat = v2; tvRam = v3
+
+        val cpu = Ui.label(ctx, "CPU -", 11f, Ui.MUTED).apply { setPadding(dp(2), dp(8), 0, 0) }
+        tvCpu = cpu
+        p.addView(cpu)
+
+        val bb = Ui.gradBtn(ctx, "", 12f, 7) {
             val on = !prefs().getBoolean("boost", true)
             prefs().edit().putBoolean("boost", on).apply()
             if (!on) Thread { Boost.restore() }.start()
             updateBoostLabel()
         }
         boostBtn = bb
-        val ram = smallBtn("Bersihkan RAM") {
+        val ram = Ui.ghostBtn(ctx, "Bersihkan RAM", 12f, 7) {
             Toast.makeText(ctx, "Dibersihkan (${cleanRam()} app)", Toast.LENGTH_SHORT).show()
         }
-        val open = smallBtn("Buka GS") {
+        val open = Ui.ghostBtn(ctx, "Buka GS", 12f, 7) {
             val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(i)
         }
-        val close = smallBtn("Tutup") { p.visibility = View.GONE }
-        p.addView(rowOf(ram, bb))
+        val close = Ui.ghostBtn(ctx, "Tutup", 12f, 7) { p.visibility = View.GONE }
+        p.addView(rowOf(bb, ram))
         p.addView(rowOf(open, close))
 
         c.addView(bubble)
         c.addView(p)
         container = c
         panel = p
-        info = infoView
         updateBoostLabel()
 
         var sx = 0; var sy = 0; var dx = 0f; var dy = 0f; var moved = false
@@ -136,22 +195,6 @@ class Overlay(private val ctx: Context) {
         wm.addView(c, lp)
     }
 
-    private fun smallBtn(label: String, onClick: () -> Unit) = Button(ctx).apply {
-        text = label
-        textSize = 11f
-        isAllCaps = false
-        minHeight = 0
-        minimumHeight = 0
-        setPadding(dp(4), dp(6), dp(4), dp(6))
-        setOnClickListener { onClick() }
-    }
-
-    private fun rowOf(a: View, b: View) = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        addView(a, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-    }
-
     private fun updateBoostLabel() {
         boostBtn?.text = if (prefs().getBoolean("boost", true)) "Boost: ON" else "Boost: OFF"
     }
@@ -169,22 +212,19 @@ class Overlay(private val ctx: Context) {
     private fun refresh() {
         val p = panel ?: return
         if (p.visibility != View.VISIBLE) return
-        info?.text = infoText()
-        h.postDelayed({ refresh() }, 2000)
-    }
-
-    private fun infoText(): String {
         val b = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val temp = (b?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
         val level = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val mi = ActivityManager.MemoryInfo()
         ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(mi)
-        val free = mi.availMem / 1048576
-        val total = mi.totalMem / 1048576
+        val freeGb = mi.availMem / 1073741824.0
         val last = Runtime.getRuntime().availableProcessors() - 1
-        return "Baterai: $level% | Suhu: $temp°C\n" +
-            "RAM kosong: $free / $total MB\n" +
-            "CPU0: ${freq(0)} MHz | CPU$last: ${freq(last)} MHz"
+        tvTemp?.text = "$temp°C"
+        tvTemp?.setTextColor(if (temp >= 42.0) Ui.WARN else Ui.TEXT)
+        tvBat?.text = "$level%"
+        tvRam?.text = String.format("%.1f GB", freeGb)
+        tvCpu?.text = "CPU0 ${freq(0)} MHz  •  CPU$last ${freq(last)} MHz"
+        h.postDelayed({ refresh() }, 2000)
     }
 
     private fun freq(cpu: Int): String = try {
