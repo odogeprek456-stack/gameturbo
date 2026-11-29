@@ -78,18 +78,16 @@ class Overlay(private val ctx: Context) {
 
         val p = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
             visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(240), LinearLayout.LayoutParams.WRAP_CONTENT)
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
                 setColor(0xEE202020.toInt())
             }
         }
-        val infoView = TextView(ctx).apply { setTextColor(Color.WHITE); textSize = 12f }
+        val infoView = TextView(ctx).apply { setTextColor(Color.WHITE); textSize = 11f }
         p.addView(infoView)
-        p.addView(smallBtn("Bersihkan RAM") {
-            Toast.makeText(ctx, "Dibersihkan (${cleanRam()} app)", Toast.LENGTH_SHORT).show()
-        })
         val bb = smallBtn("") {
             val on = !prefs().getBoolean("boost", true)
             prefs().edit().putBoolean("boost", on).apply()
@@ -97,12 +95,16 @@ class Overlay(private val ctx: Context) {
             updateBoostLabel()
         }
         boostBtn = bb
-        p.addView(bb)
-        p.addView(smallBtn("Buka Game Space") {
+        val ram = smallBtn("Bersihkan RAM") {
+            Toast.makeText(ctx, "Dibersihkan (${cleanRam()} app)", Toast.LENGTH_SHORT).show()
+        }
+        val open = smallBtn("Buka GS") {
             val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(i)
-        })
-        p.addView(smallBtn("Tutup panel") { p.visibility = View.GONE })
+        }
+        val close = smallBtn("Tutup") { p.visibility = View.GONE }
+        p.addView(rowOf(ram, bb))
+        p.addView(rowOf(open, close))
 
         c.addView(bubble)
         c.addView(p)
@@ -138,11 +140,20 @@ class Overlay(private val ctx: Context) {
         text = label
         textSize = 11f
         isAllCaps = false
+        minHeight = 0
+        minimumHeight = 0
+        setPadding(dp(4), dp(6), dp(4), dp(6))
         setOnClickListener { onClick() }
     }
 
+    private fun rowOf(a: View, b: View) = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(a, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+    }
+
     private fun updateBoostLabel() {
-        boostBtn?.text = if (prefs().getBoolean("boost", true)) "Boost: ON (tap matikan)" else "Boost: OFF (tap nyalakan)"
+        boostBtn?.text = if (prefs().getBoolean("boost", true)) "Boost: ON" else "Boost: OFF"
     }
 
     private fun togglePanel() {
