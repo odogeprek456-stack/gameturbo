@@ -18,7 +18,7 @@ object Boost {
     private val originals = LinkedHashMap<String, String>()
     @Volatile var active = false
 
-    fun apply(cpuPct: Int) {
+    fun apply(cpuPct: Int, gpu: Boolean = true) {
         if (active) return
         originals.clear()
         Shell.su("ls -d /sys/devices/system/cpu/cpufreq/policy*")
@@ -28,13 +28,15 @@ object Boost {
                 originals[f] = Shell.su("cat $f")
                 Shell.su("echo ${max * cpuPct / 100} > $f")
             }
-        val g = "/sys/class/kgsl/kgsl-3d0/devfreq"
-        val freqs = Shell.su("cat $g/available_frequencies")
-            .split(" ", "\n").mapNotNull { it.trim().toLongOrNull() }.sorted()
-        if (freqs.isNotEmpty()) {
-            val f = "$g/min_freq"
-            originals[f] = Shell.su("cat $f")
-            Shell.su("echo ${freqs[freqs.size / 2]} > $f")
+        if (gpu) {
+            val g = "/sys/class/kgsl/kgsl-3d0/devfreq"
+            val freqs = Shell.su("cat $g/available_frequencies")
+                .split(" ", "\n").mapNotNull { it.trim().toLongOrNull() }.sorted()
+            if (freqs.isNotEmpty()) {
+                val f = "$g/min_freq"
+                originals[f] = Shell.su("cat $f")
+                Shell.su("echo ${freqs[freqs.size / 2]} > $f")
+            }
         }
         active = true
     }
